@@ -1,27 +1,46 @@
-﻿using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using SchoolNeo4jAPI.Apllication.Interfaces;
-using SchoolNeo4jAPI.Apllication.Services;
 using SchoolNeo4jAPI.Domain.Entities;
-
-namespace SchoolNeo4jAPI.API.Controllers
+[Route("api/[controller]")]
+[ApiController]
+public class SchoolsController : ControllerBase
 {
-    [Route("api/[controller]")]
-    [ApiController]
-    public class SchoolsController : ControllerBase
+    private readonly ISchoolService _schoolService;
+
+    public SchoolsController(ISchoolService schoolService)
     {
-        private readonly ISchoolService _schoolService;
+        _schoolService = schoolService;
+    }
 
-        public SchoolsController(ISchoolService schoolService)
+    // 2. GET: api/schools/{name}
+    // Used for the SchoolDetails page (the roadmap)
+    [HttpGet("{name}")]
+    public async Task<IActionResult> GetSchool(string name)
+    {
+        var school = await _schoolService.GetSchoolDetailsAsync(name);
+
+        if (school == null)
         {
-            _schoolService = schoolService;
+            return NotFound(new { message = $"School '{name}' not found." });
         }
 
-        [HttpGet]
-        public async Task<ActionResult<IEnumerable<School>>> GetAll()
+        return Ok(school);
+    }
+
+    // 3. POST: api/schools/search
+    // The Recommendation Engine logic
+    // Accepts a list of strings: ["React", "Node.js", "Docker"]
+    [HttpPost("search")]
+    public async Task<IActionResult> SearchSchools([FromBody] List<string> techNames)
+    {
+        if (techNames == null || !techNames.Any())
         {
-            var schools = await _schoolService.GetAllRegionalSchoolsAsync();
-            return Ok(schools);
+            return BadRequest("Please select at least one technology to search.");
         }
+
+        // This calls the service logic we discussed for MatchPercentage scoring
+        var recommendations = await _schoolService.GetRecommendedSchools(techNames);
+
+        return Ok(recommendations);
     }
 }

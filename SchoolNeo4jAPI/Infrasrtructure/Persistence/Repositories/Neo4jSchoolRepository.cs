@@ -1,4 +1,5 @@
 ﻿using Neo4j.Driver;
+using SchoolNeo4jAPI.Apllication.DTos;
 using SchoolNeo4jAPI.Domain.Entities;
 using SchoolNeo4jAPI.Domain.Interfaces;
 
@@ -14,7 +15,63 @@ namespace SchoolNeo4jAPI.Infrasrtructure.Persistence.Repositories
             _driver = driver;
             _database = database;
         }
+        public async Task<IEnumerable<SchoolMatchResult>> SearchSchoolsByTechAsync(List<string> techNames)
+        {
+            await using var session = _driver.AsyncSession(o => o.WithDatabase(_database));
+            return await session.ExecuteReadAsync(async tx =>
+            {
+                var query = @"
+                MATCH (s:School)-[:TEACHES]->(t:Technology)
+                WHERE t.name IN $techNames
+                WITH s, count(t) AS matchedCount, collect(t.name) AS matchedTechs
+                WITH s, matchedCount, matchedTechs, size($techNames) AS totalRequested
+                RETURN s.name AS schoolName, 
+                       matchedCount, 
+                       matchedTechs, 
+                       round(toFloat(matchedCount) / totalRequested * 100) AS matchPercentage
+                ORDER BY matchPercentage DESC";
 
+                var result = await tx.RunAsync(query, new { techNames });
+                var list = new List<SchoolMatchResult>();
+
+                while (await result.FetchAsync())
+                {
+                    list.Add(new SchoolMatchResult
+                    {
+                        SchoolName = result.Current["schoolName"].As<string>(),
+                        MatchedCount = result.Current["matchedCount"].As<int>(),
+                        MatchedTechs = result.Current["matchedTechs"].As<List<string>>(),
+                        MatchPercentage = result.Current["matchPercentage"].As<double>()
+                    });
+                }
+                return list;
+            });
+        }
+
+        public async Task<SchoolDetailDTO> GetSchoolDetailsAsync(string schoolName)
+        {
+            // Using the database name we configured in Program.cs
+            await using var session = _driver.AsyncSession(o => o.WithDatabase(_database));
+
+            return await session.ExecuteReadAsync(async tx =>
+            {   
+                var query = @"
+            MATCH (s:School {name: $schoolName})-[:TEACHES]->(t:Technology)
+            RETURN s.name AS name, collect(t.name) AS technologies";
+
+                var result = await tx.RunAsync(query, new { schoolName });
+
+                if (await result.FetchAsync())
+                {
+                    return new SchoolDetailDTO
+                    {
+                        Name = result.Current["name"].As<string>(),
+                        Technologies = result.Current["technologies"].As<List<string>>()
+                    };
+                }
+                return null; // Handle school not found in Service
+            });
+        }
         // 1. Get schools by specific technology
         public async Task<IEnumerable<School>> GetSchoolsByTechAsync(string techName)
         {
@@ -73,23 +130,34 @@ namespace SchoolNeo4jAPI.Infrasrtructure.Persistence.Repositories
             });
         }
 
-        // 4. Matches the IEnumerable<object> requirement for complex displays
-        public async Task<IEnumerable<object>> GetAllSchoolsWithTechnologiesAsync()
+        public async Task CreateFullSchoolAsync(CreateSchoolRequest data)
         {
-            const string cypher = @"
-                MATCH (s:School)-[:TEACHES]->(t:Technology)
-                RETURN s.name AS SchoolName, collect(t.name) AS Technologies";
-
             await using var session = _driver.AsyncSession(o => o.WithDatabase(_database));
-            return await session.ExecuteReadAsync(async tx =>
+
+            await session.ExecuteWriteAsync(async tx =>
             {
-                var result = await tx.RunAsync(cypher);
-                return await result.ToListAsync(record => (object)new
+                var query = @"
+            MERGE (s:School {name: $name})
+            SET s.fullName = $fullName,
+                s.city = $city,
+                s.type = $type,
+                s.students = $students
+            WITH s
+            UNWIND $techs AS techName
+            MATCH (t:Technology {name: techName}) // Changed MERGE to MATCH
+            MERGE (s)-[:TEACHES]->(t)";
+
+                await tx.RunAsync(query, new
                 {
-                    School = record["SchoolName"].As<string>(),
-                    TechStack = record["Technologies"].As<List<string>>()
+                    name = data.Name,
+                    fullName = data.FullName,
+                    city = data.City,
+                    type = data.Type,
+                    students = data.Students,
+                    techs = data.Technologies
                 });
             });
         }
+
     }
 }

@@ -1,4 +1,5 @@
-﻿using SchoolNeo4jAPI.Domain.Entities;
+﻿using SchoolNeo4jAPI.Apllication.DTos;
+using SchoolNeo4jAPI.Domain.Entities;
 
 namespace SchoolNeo4jAPI.Domain.Interfaces
 {
@@ -6,10 +7,12 @@ namespace SchoolNeo4jAPI.Domain.Interfaces
     {
         // For SchoolService
         Task<IEnumerable<School>> GetAllConnectedSchoolsAsync();
+        Task<SchoolDetailDTO> GetSchoolDetailsAsync(string schoolName);
+        Task CreateFullSchoolAsync(CreateSchoolRequest data);
 
         // For CurriculumService
-        Task<IEnumerable<School>> GetSchoolsByTechAsync(string techName);
         Task<IEnumerable<Technology>> GetCurriculumBySchoolAsync(string schoolName);
-        Task<IEnumerable<object>> GetAllSchoolsWithTechnologiesAsync();
+        Task<IEnumerable<SchoolMatchResult>> SearchSchoolsByTechAsync(List<string> techNames);
+        
     }
 }
