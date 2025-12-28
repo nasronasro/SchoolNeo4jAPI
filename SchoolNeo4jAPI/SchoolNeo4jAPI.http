@@ -1,0 +1,6 @@
+@SchoolNeo4jAPI_HostAddress = http://localhost:5005
+
+GET {{SchoolNeo4jAPI_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
